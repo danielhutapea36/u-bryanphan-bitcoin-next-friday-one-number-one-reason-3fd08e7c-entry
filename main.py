@@ -105,6 +105,11 @@ def main():
             f.write(LINE)
             f.flush()
             os.fsync(f.fileno())
+        # mkstemp creates the temp file mode 0600; os.replace keeps that
+        # mode, so the grader (a different user) could not read
+        # /output/entry.txt and run_completes failed. Make it world-
+        # readable before the atomic rename.
+        os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -117,6 +122,11 @@ def main():
         written = f.read()
     if written != LINE.encode("utf-8"):
         raise ValueError("read-back mismatch: %d bytes on disk" % len(written))
+    # Belt and braces: the run itself must fail loudly if the output
+    # is not world-readable, instead of leaving that to the grader.
+    mode = os.stat(path).st_mode & 0o777
+    if mode != 0o644:
+        raise ValueError("entry.txt mode is %03o, expected 0644" % mode)
     return 0
 
 
